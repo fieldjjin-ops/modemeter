@@ -1,452 +1,108 @@
-import React, { useState, useEffect } from 'react';
-import { Download, ChevronLeft, Check, Share2 } from 'lucide-react';
-
-// --- 전역 스타일 및 폰트 설정 ---
-const globalStyles = `
-  @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>무드미터 (Mood Meter)</title>
   
-  body {
-    font-family: 'Pretendard', sans-serif;
-    background-color: #F5F5F4;
-    margin: 0;
-    padding: 0;
-  }
+  <!-- Tailwind CSS (스타일링) -->
+  <script src="https://cdn.tailwindcss.com"></script>
   
-  .fade-in {
-    animation: fadeIn 0.4s ease-out forwards;
-  }
+  <!-- React & ReactDOM (브라우저용 CDN) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
+  <!-- Babel (브라우저에서 React JSX 문법을 해석해주는 도구) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 
-  ::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* 감정 타일 호버 애니메이션 */
-  .emotion-tile {
-    transition: all 0.2s ease;
-  }
-  .emotion-tile:hover {
-    transform: scale(1.05);
-    z-index: 10;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  }
-`;
-
-// --- 범용 위로/응원 메시지 템플릿 ---
-const MESSAGES = {
-  red: [
-    "지금 느끼는 그 감정, 충분히 타당해요.",
-    "크게 심호흡을 하고 잠시 스스로를 안아주세요.",
-    "화가 나고 스트레스 받는 건 자연스러운 일이에요.",
-    "잠시 눈을 감고 모든 걸 내려놓아 볼까요?",
-  ],
-  yellow: [
-    "당신의 밝은 에너지가 주변을 환하게 만들고 있어요!",
-    "지금의 긍정적인 기분을 온전히 만끽하세요.",
-    "그 활기찬 모습이 정말 멋지고 아름답습니다.",
-    "좋은 에너지를 담아 앞으로 나아가 봐요!",
-  ],
-  blue: [
-    "마음속에 비가 내릴 때는 그냥 맞고 있어도 괜찮아요.",
-    "지금은 아무것도 하지 않고 온전히 쉬어갈 시간입니다.",
-    "힘들고 지친 당신, 오늘 하루도 정말 고생 많았어요.",
-    "울고 싶을 땐 소리 내어 울어도 돼요. 제가 곁에 있을게요.",
-  ],
-  green: [
-    "잔잔한 호수 같은 지금의 마음, 참 소중하고 예쁘네요.",
-    "이 평온함이 당신의 남은 하루를 따뜻하게 채워주길.",
-    "천천히, 당신만의 속도로 나아가는 모습이 좋습니다.",
-    "소소한 안정과 여유 속에서 작은 행복을 느껴보세요.",
-  ]
-};
-
-const getRandomMessages = (zone) => {
-  const shuffled = [...MESSAGES[zone]].sort(() => 0.5 - Math.random());
-  return shuffled.slice(0, 3);
-};
-
-// --- 감정 데이터 (6x6 그리드에 맞게 사분면별 9개씩 구성) ---
-const RED_ZONE = [
-  { name: '격분한', emoji: '🤬', themeHex: '#FCA5A5', pointHex: '#DC2626' },
-  { name: '스트레스', emoji: '🤯', themeHex: '#FCA5A5', pointHex: '#DC2626' },
-  { name: '충격받은', emoji: '😱', themeHex: '#FCA5A5', pointHex: '#DC2626' },
-  { name: '분노한', emoji: '😡', themeHex: '#FECACA', pointHex: '#EF4444' },
-  { name: '좌절한', emoji: '🤦', themeHex: '#FECACA', pointHex: '#EF4444' },
-  { name: '짜증나는', emoji: '😫', themeHex: '#FECACA', pointHex: '#EF4444' },
-  { name: '불안한', emoji: '😨', themeHex: '#FEE2E2', pointHex: '#F87171' },
-  { name: '겁먹은', emoji: '😰', themeHex: '#FEE2E2', pointHex: '#F87171' },
-  { name: '초조한', emoji: '😬', themeHex: '#FEE2E2', pointHex: '#F87171' },
-];
-
-const YELLOW_ZONE = [
-  { name: '놀란', emoji: '😲', themeHex: '#FEF08A', pointHex: '#EAB308' },
-  { name: '기운찬', emoji: '💪', themeHex: '#FEF08A', pointHex: '#EAB308' },
-  { name: '황홀한', emoji: '🤩', themeHex: '#FEF08A', pointHex: '#EAB308' },
-  { name: '들뜬', emoji: '🎈', themeHex: '#FEF9C3', pointHex: '#FACC15' },
-  { name: '행복한', emoji: '🥰', themeHex: '#FEF9C3', pointHex: '#FACC15' },
-  { name: '열광하는', emoji: '🎉', themeHex: '#FEF9C3', pointHex: '#FACC15' },
-  { name: '쾌활한', emoji: '😄', themeHex: '#FEFBCE', pointHex: '#FDE047' },
-  { name: '긍정적인', emoji: '👍', themeHex: '#FEFBCE', pointHex: '#FDE047' },
-  { name: '짜릿한', emoji: '⚡', themeHex: '#FEFBCE', pointHex: '#FDE047' },
-];
-
-const BLUE_ZONE = [
-  { name: '역겨운', emoji: '🤢', themeHex: '#BFDBFE', pointHex: '#3B82F6' },
-  { name: '비관적인', emoji: '📉', themeHex: '#BFDBFE', pointHex: '#3B82F6' },
-  { name: '소외된', emoji: '🥀', themeHex: '#BFDBFE', pointHex: '#3B82F6' },
-  { name: '실망스런', emoji: '😞', themeHex: '#DBEAFE', pointHex: '#60A5FA' },
-  { name: '쓸쓸한', emoji: '🍂', themeHex: '#DBEAFE', pointHex: '#60A5FA' },
-  { name: '피곤한', emoji: '🥱', themeHex: '#DBEAFE', pointHex: '#60A5FA' },
-  { name: '절망한', emoji: '😭', themeHex: '#EFF6FF', pointHex: '#93C5FD' },
-  { name: '우울한', emoji: '🌧️', themeHex: '#EFF6FF', pointHex: '#93C5FD' },
-  { name: '진이빠진', emoji: '🔋', themeHex: '#EFF6FF', pointHex: '#93C5FD' },
-];
-
-const GREEN_ZONE = [
-  { name: '속편한', emoji: '😌', themeHex: '#BBF7D0', pointHex: '#22C55E' },
-  { name: '자족하는', emoji: '😊', themeHex: '#BBF7D0', pointHex: '#22C55E' },
-  { name: '충만한', emoji: '💖', themeHex: '#BBF7D0', pointHex: '#22C55E' },
-  { name: '평온한', emoji: '🌿', themeHex: '#DCFCE7', pointHex: '#4ADE80' },
-  { name: '만족스런', emoji: '☺️', themeHex: '#DCFCE7', pointHex: '#4ADE80' },
-  { name: '감동적인', emoji: '🥺', themeHex: '#DCFCE7', pointHex: '#4ADE80' },
-  { name: '여유로운', emoji: '☕', themeHex: '#F0FDF4', pointHex: '#86EFAC' },
-  { name: '편안한', emoji: '🛋️', themeHex: '#F0FDF4', pointHex: '#86EFAC' },
-  { name: '안락한', emoji: '🦦', themeHex: '#F0FDF4', pointHex: '#86EFAC' },
-];
-
-export default function MoodMeterApp() {
-  const [step, setStep] = useState(1);
-  const [selectedEmotion, setSelectedEmotion] = useState(null);
-  const [selectedMessage, setSelectedMessage] = useState('');
-  const [showToast, setShowToast] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [messageOptions, setMessageOptions] = useState([]);
-  const [cardImageSrc, setCardImageSrc] = useState(null);
-
-  const handleBack = () => {
-    if (step > 1) setStep(step - 1);
-    if (step === 2) setSelectedMessage('');
-  };
-
-  const handleEmotionSelect = (emotion, zoneName) => {
-    const fullEmotionData = { ...emotion, zone: zoneName };
-    setSelectedEmotion(fullEmotionData);
-    setMessageOptions(getRandomMessages(zoneName));
-    setStep(2);
-  };
-
-  const handleMessageSelect = (msg) => {
-    setSelectedMessage(msg);
-    setTimeout(() => setStep(3), 400); 
-  };
-
-  useEffect(() => {
-    if (step === 3 && selectedEmotion && selectedMessage) {
-      generateImage();
-    }
-  }, [step, selectedEmotion, selectedMessage]);
-
-  const generateImage = () => {
-    if (!selectedEmotion || !selectedMessage) return;
-
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const size = 1080; 
-    canvas.width = size;
-    canvas.height = size;
-
-    ctx.fillStyle = selectedEmotion.themeHex;
-    ctx.fillRect(0, 0, size, size);
-
-    const cardPadding = 100;
-    const cardSize = size - (cardPadding * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = 'rgba(0,0,0,0.08)';
-    ctx.shadowBlur = 40;
-    ctx.shadowOffsetY = 20;
+  <style>
+    /* 폰트 및 커스텀 스타일 */
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
     
-    ctx.beginPath();
-    ctx.roundRect(cardPadding, cardPadding, cardSize, cardSize, 60);
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-
-    const fontStack = '"Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-
-    ctx.font = `120px ${fontStack}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(selectedEmotion.emoji, size / 2, 320);
-
-    ctx.fillStyle = selectedEmotion.pointHex;
-    ctx.font = `bold 45px ${fontStack}`;
-    ctx.fillText(`#${selectedEmotion.name}`, size / 2, 450);
-
-    ctx.fillStyle = '#374151';
-    ctx.font = `bold 60px ${fontStack}`;
+    body {
+      font-family: 'Pretendard', sans-serif;
+      background-color: #F5F5F4;
+      margin: 0;
+      padding: 0;
+    }
     
-    const maxWidth = 760;
-    const lineHeight = 90;
-    const words = selectedMessage.split(' ');
-    let line = '';
-    const lines = [];
-
-    for (let n = 0; n < words.length; n++) {
-      const testLine = line + words[n] + ' ';
-      const metrics = ctx.measureText(testLine);
-      if (metrics.width > maxWidth && n > 0) {
-        lines.push(line.trim());
-        line = words[n] + ' ';
-      } else {
-        line = testLine;
-      }
+    .fade-in {
+      animation: fadeIn 0.4s ease-out forwards;
     }
-    lines.push(line.trim());
-
-    const totalTextHeight = lines.length * lineHeight;
-    const startY = 560 + (380 - totalTextHeight) / 2 - (lineHeight / 2) + 20;
-
-    lines.forEach((l, i) => {
-      ctx.fillText(l, size / 2, startY + (i * lineHeight));
-    });
-
-    ctx.fillStyle = '#9CA3AF';
-    ctx.font = `30px ${fontStack}`;
-    ctx.fillText('Mood Meter 🤍', size / 2, 900);
-
-    setCardImageSrc(canvas.toDataURL('image/png'));
-  };
-
-  const showToastMsg = (msg) => {
-    setToastMessage(msg);
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
-  };
-
-  // 모바일 환경을 고려한 다운로드/공유 로직
-  const downloadCard = async () => {
-    if (!cardImageSrc) return;
-
-    const fileName = `내마음_위로카드_${selectedEmotion.name}.png`;
-
-    try {
-      // 1. 모바일 환경: Web Share API 지원 여부 확인 (최신 iOS Safari, Android Chrome 등)
-      if (navigator.share) {
-        const response = await fetch(cardImageSrc);
-        const blob = await response.blob();
-        const file = new File([blob], fileName, { type: 'image/png' });
-
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: '무드미터 위로 카드',
-            text: '나를 위한 마음 위로 카드입니다. 🤍'
-          });
-          // 공유 성공 시 특별한 알림 없이 자연스럽게 종료
-          return;
-        }
-      }
-      
-      // 2. PC 또는 Share API 미지원 브라우저: 기본 다운로드 방식
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = cardImageSrc;
-      document.body.appendChild(link); // 일부 브라우저 호환성 위해 body에 추가
-      link.click();
-      document.body.removeChild(link);
-      
-      showToastMsg('카드가 성공적으로 저장되었습니다!');
-
-    } catch (error) {
-      console.log('다운로드/공유 중 오류 발생:', error);
-      // 공유창을 사용자가 닫았을 때 발생하는 에러는 무시
-      if (error.name !== 'AbortError') {
-         showToastMsg('이미지를 꾹 눌러서 저장해주세요.');
-      }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
-  };
 
-  const renderTile = (emotion, zoneName) => (
-    <button
-      key={emotion.name}
-      onClick={() => handleEmotionSelect(emotion, zoneName)}
-      className="emotion-tile flex flex-col items-center justify-center p-1 sm:p-2 border border-white/20 aspect-square text-center relative overflow-hidden"
-      style={{ backgroundColor: emotion.themeHex }}
-    >
-      <span className="text-sm sm:text-xl md:text-2xl mb-0.5 sm:mb-1">{emotion.emoji}</span>
-      <span className="text-[10px] sm:text-xs md:text-sm font-bold text-gray-800 leading-tight break-keep">
-        {emotion.name}
-      </span>
-    </button>
-  );
+    ::-webkit-scrollbar {
+      display: none;
+    }
 
-  return (
-    <>
-      <style>{globalStyles}</style>
-      
-      <div className="max-w-2xl w-full mx-auto bg-white min-h-screen relative shadow-2xl flex flex-col overflow-hidden">
-        
-        <header className="px-6 py-6 flex items-center justify-between border-b border-gray-100 bg-white/80 backdrop-blur-md sticky top-0 z-10">
-          {step > 1 ? (
-            <button onClick={handleBack} className="p-2 -ml-2 text-gray-500 hover:text-gray-900 transition-colors rounded-full hover:bg-gray-100">
-              <ChevronLeft size={24} />
-            </button>
-          ) : <div className="w-10 h-10"></div>}
-          
-          <h1 className="text-lg font-bold text-gray-800 text-center flex-1 tracking-tight">
-            {step === 1 && "무드미터 (Mood Meter)"}
-            {step === 2 && "공감 메시지"}
-            {step === 3 && "나만의 마음 카드"}
-          </h1>
-          <div className="w-10 h-10"></div>
-        </header>
+    .emotion-tile {
+      transition: all 0.2s ease;
+    }
+    .emotion-tile:hover {
+      transform: scale(1.05);
+      z-index: 10;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+  </style>
+</head>
+<body>
+  <!-- React 앱이 그려질 위치 -->
+  <div id="root"></div>
 
-        <main className="flex-1 flex flex-col p-4 sm:p-6 overflow-y-auto pb-24">
-          
-          {step === 1 && (
-            <div className="fade-in space-y-6">
-              <div className="text-center space-y-2 mb-8">
-                <h2 className="text-xl sm:text-2xl font-bold text-gray-800">지금 어떤 기분인가요?</h2>
-                <p className="text-gray-500 text-xs sm:text-sm">에너지(활력)와 쾌적함(기분)에 맞는 단어를 탭해보세요.</p>
-              </div>
+  <!-- 여기서부터가 React 로직입니다 (Babel이 변환함) -->
+  <script type="text/babel">
+    const { useState, useEffect } = React;
 
-              <div className="relative w-full aspect-square border border-gray-200 rounded-xl p-6 bg-white shadow-inner mx-auto max-w-[500px]">
-                <div className="absolute left-1 top-1/2 -translate-y-1/2 -rotate-90 flex items-center justify-center w-full max-w-[10px] whitespace-nowrap">
-                  <span className="text-[10px] sm:text-xs font-bold text-gray-400 tracking-widest">
-                    활력 낮음 ← <span className="text-gray-600">에너지 (활력)</span> → 활력 높음
-                  </span>
-                </div>
-                <div className="absolute bottom-1 left-1/2 -translate-x-1/2 w-full text-center whitespace-nowrap">
-                  <span className="text-[10px] sm:text-xs font-bold text-gray-400 tracking-widest">
-                    불쾌함 ← <span className="text-gray-600">쾌적함 (기분)</span> → 유쾌함
-                  </span>
-                </div>
+    // 외부 라이브러리 없이 자체 인라인 SVG 아이콘 사용
+    const ChevronLeft = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>;
+    const Check = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>;
+    const Share2 = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>;
+    const Save = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
 
-                <div className="w-full h-full grid grid-cols-2 grid-rows-2 gap-1 rounded-lg overflow-hidden shadow-sm">
-                  <div className="grid grid-cols-3 grid-rows-3 bg-red-100/50">
-                    {RED_ZONE.map(emotion => renderTile(emotion, 'red'))}
-                  </div>
-                  <div className="grid grid-cols-3 grid-rows-3 bg-yellow-100/50">
-                    {YELLOW_ZONE.map(emotion => renderTile(emotion, 'yellow'))}
-                  </div>
-                  <div className="grid grid-cols-3 grid-rows-3 bg-blue-100/50">
-                    {BLUE_ZONE.map(emotion => renderTile(emotion, 'blue'))}
-                  </div>
-                  <div className="grid grid-cols-3 grid-rows-3 bg-green-100/50">
-                    {GREEN_ZONE.map(emotion => renderTile(emotion, 'green'))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+    const MESSAGES = {
+      red: [
+        "지금 느끼는 그 감정, 충분히 타당해요.",
+        "크게 심호흡을 하고 잠시 스스로를 안아주세요.",
+        "화가 나고 스트레스 받는 건 자연스러운 일이에요.",
+        "잠시 눈을 감고 모든 걸 내려놓아 볼까요?",
+      ],
+      yellow: [
+        "당신의 밝은 에너지가 주변을 환하게 만들고 있어요!",
+        "지금의 긍정적인 기분을 온전히 만끽하세요.",
+        "그 활기찬 모습이 정말 멋지고 아름답습니다.",
+        "좋은 에너지를 담아 앞으로 나아가 봐요!",
+      ],
+      blue: [
+        "마음속에 비가 내릴 때는 그냥 맞고 있어도 괜찮아요.",
+        "지금은 아무것도 하지 않고 온전히 쉬어갈 시간입니다.",
+        "힘들고 지친 당신, 오늘 하루도 정말 고생 많았어요.",
+        "울고 싶을 땐 소리 내어 울어도 돼요. 제가 곁에 있을게요.",
+      ],
+      green: [
+        "잔잔한 호수 같은 지금의 마음, 참 소중하고 예쁘네요.",
+        "이 평온함이 당신의 남은 하루를 따뜻하게 채워주길.",
+        "천천히, 당신만의 속도로 나아가는 모습이 좋습니다.",
+        "소소한 안정과 여유 속에서 작은 행복을 느껴보세요.",
+      ]
+    };
 
-          {step === 2 && selectedEmotion && (
-            <div className="fade-in space-y-8">
-              <div className="text-center space-y-4">
-                <div 
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-full shadow-sm"
-                  style={{ backgroundColor: selectedEmotion.themeHex, color: selectedEmotion.pointHex }}
-                >
-                  <span className="text-xl">{selectedEmotion.emoji}</span>
-                  <span className="font-bold">#{selectedEmotion.name}</span>
-                </div>
-                <h2 className="text-2xl font-bold text-gray-800 leading-snug">
-                  지금 당신에게<br/>가장 와닿는 말은 무엇인가요?
-                </h2>
-              </div>
+    const getRandomMessages = (zone) => {
+      const shuffled = [...MESSAGES[zone]].sort(() => 0.5 - Math.random());
+      return shuffled.slice(0, 3);
+    };
 
-              <div className="space-y-4 mt-8">
-                {messageOptions.map((msg, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleMessageSelect(msg)}
-                    className={`w-full text-left p-6 rounded-3xl transition-all duration-300 border-2 
-                      ${selectedMessage === msg 
-                        ? 'bg-gray-900 border-gray-900 text-white shadow-lg -translate-y-1' 
-                        : 'bg-white border-gray-100 text-gray-700 hover:border-gray-300 hover:bg-gray-50 hover:-translate-y-1'
-                      }
-                    `}
-                  >
-                    <div className="flex items-start justify-between">
-                      <p className={`text-lg font-semibold pr-4 leading-relaxed ${selectedMessage === msg ? 'text-white' : 'text-gray-800'}`}>
-                        "{msg}"
-                      </p>
-                      {selectedMessage === msg && (
-                        <div className="bg-white/20 p-1 rounded-full shrink-0">
-                          <Check className="w-5 h-5 text-white" />
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {step === 3 && selectedEmotion && (
-            <div className="fade-in space-y-8 flex flex-col items-center">
-              <div className="text-center space-y-2">
-                <p className="text-gray-500 text-sm font-medium">완성!</p>
-                <h2 className="text-2xl font-bold text-gray-800">
-                  당신을 위한 위로 카드
-                </h2>
-              </div>
-
-              {cardImageSrc ? (
-                <div className="relative group cursor-pointer">
-                  <img 
-                    src={cardImageSrc} 
-                    alt="완성된 위로 카드" 
-                    className="w-full max-w-sm rounded-[2.5rem] shadow-xl border border-gray-100 transition-transform active:scale-95"
-                  />
-                  {/* 모바일 롱터치 유도 툴팁 */}
-                  <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs px-4 py-2 rounded-full whitespace-nowrap shadow-lg animate-bounce">
-                    카드를 꾹 눌러서 갤러리에 저장하세요!👇
-                  </div>
-                </div>
-              ) : (
-                <div className="w-full max-w-sm aspect-square bg-gray-100 animate-pulse rounded-[2.5rem] flex items-center justify-center">
-                  <span className="text-gray-400 font-bold">카드 생성 중...</span>
-                </div>
-              )}
-
-              <div className="w-full max-w-sm space-y-3 mt-8">
-                <button 
-                  onClick={downloadCard}
-                  className="w-full bg-gray-900 text-white font-bold text-lg py-4 rounded-2xl flex items-center justify-center space-x-2 hover:bg-gray-800 active:scale-95 transition-all shadow-md"
-                >
-                  <Share2 className="w-5 h-5" />
-                  <span>기기에 저장 / 공유하기</span>
-                </button>
-                <button 
-                  onClick={() => {
-                    setStep(1);
-                    setSelectedEmotion(null);
-                    setSelectedMessage('');
-                    setCardImageSrc(null);
-                  }}
-                  className="w-full bg-gray-100 text-gray-600 font-bold text-lg py-4 rounded-2xl hover:bg-gray-200 active:scale-95 transition-all"
-                >
-                  처음으로 돌아가기
-                </button>
-              </div>
-            </div>
-          )}
-
-        </main>
-
-        <div 
-          className={`absolute bottom-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full text-sm font-bold shadow-xl transition-all duration-300 flex items-center space-x-2 whitespace-nowrap z-50
-            ${showToast ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'}`}
-        >
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
-
-      </div>
-    </>
-  );
-}
+    const RED_ZONE = [
+      { name: '격분한', emoji: '🤬', themeHex: '#FCA5A5', pointHex: '#DC2626' },
+      { name: '스트레스', emoji: '🤯', themeHex: '#FCA5A5', pointHex: '#DC2626' },
+      { name: '충격받은', emoji: '😱', themeHex: '#FCA5A5', pointHex: '#DC2626' },
+      { name: '분노한', emoji: '😡', themeHex: '#FECACA', pointHex: '#EF4444' },
+      { name: '좌절한', emoji: '🤦', themeHex: '#FECACA', pointHex: '#EF4444' },
+      { name: '짜증나는', emoji: '😫', themeHex: '#FECACA', pointHex: '#EF4444' },
+      { name: '불안한', emoji: '😨', themeHex: '#FEE2E2', pointHex: '#F87171' },
+      { name: '겁먹은', emoji: '😰', themeHex: '#FEE2E2', pointHex: '#F87171' },
+      { name: '초조한', emoji: '😬', themeHex: '#FEE2E2', pointHex: '#F87171' },
+    ];
